@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>S3 Explorer — Teaching Demo</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --border: #2a2d3a;
+      --accent: #f0a500;
+      --accent2: #3b82f6;
+      --green: #22c55e;
+      --red: #ef4444;
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --code-bg: #0a0c12;
+      --radius: 8px;
+    }
+
+    body {
+      font-family: 'JetBrains Mono', 'Fira Code', monospace;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      font-size: 13px;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    header h1 {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+    }
+
+    #health-badge {
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      background: #1e293b;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    #health-badge.ok { color: var(--green); border-color: var(--green); }
+    #health-badge.err { color: var(--red); border-color: var(--red); }
+
+    .bucket-info {
+      margin-left: auto;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      height: calc(100vh - 57px);
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-title {
+      padding: 12px 16px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* Upload zone */
+    .upload-zone {
+      padding: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    #drop-area {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 20px 12px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    #drop-area.hover { border-color: var(--accent); background: rgba(240,165,0,0.05); color: var(--accent); }
+
+    #drop-area input { display: none; }
+
+    .folder-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .folder-row input {
+      flex: 1;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 6px 10px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+    }
+    .folder-row input::placeholder { color: var(--muted); }
+
+    btn, button {
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: var(--radius);
+      padding: 6px 14px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s;
+      white-space: nowrap;
+    }
+    button:hover { opacity: 0.85; }
+    button.secondary {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.danger { background: var(--red); color: #fff; }
+    button.blue { background: var(--accent2); color: #fff; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    #upload-btn { width: 100%; margin-top: 10px; }
+
+    .upload-status {
+      margin-top: 8px;
+      font-size: 11px;
+      min-height: 16px;
+      color: var(--green);
+    }
+    .upload-status.err { color: var(--red); }
+
+    /* Prefix filter */
+    .prefix-row {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+    }
+    .prefix-row input {
+      flex: 1;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 6px 10px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+    }
+
+    /* Object list */
+    #object-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+    }
+
+    .obj-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius);
+      cursor: pointer;
+      transition: background 0.15s;
+      border: 1px solid transparent;
+    }
+    .obj-item:hover { background: rgba(255,255,255,0.04); }
+    .obj-item.selected { background: rgba(240,165,0,0.08); border-color: rgba(240,165,0,0.3); }
+
+    .obj-icon { font-size: 16px; flex-shrink: 0; }
+    .obj-meta { flex: 1; min-width: 0; }
+    .obj-key {
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text);
+    }
+    .obj-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+    .obj-actions { display: flex; gap: 4px; flex-shrink: 0; }
+    .obj-actions button {
+      padding: 3px 8px;
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    .count-bar {
+      padding: 8px 16px;
+      font-size: 10px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+    }
+
+    /* ── Main panel ── */
+    .main {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .tab {
+      padding: 12px 20px;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s;
+      user-select: none;
+    }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    .tab-content { flex: 1; overflow-y: auto; }
+    .tab-pane { display: none; padding: 20px; }
+    .tab-pane.active { display: block; }
+
+    /* Preview pane */
+    .preview-placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 300px;
+      color: var(--muted);
+      gap: 8px;
+      font-size: 12px;
+    }
+    .preview-placeholder span { font-size: 40px; }
+
+    .preview-image { max-width: 100%; max-height: 400px; border-radius: var(--radius); border: 1px solid var(--border); }
+
+    .meta-table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+    .meta-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); font-size: 12px; }
+    .meta-table td:first-child { color: var(--muted); width: 140px; white-space: nowrap; }
+    .meta-table td:last-child { font-family: inherit; word-break: break-all; color: var(--text); }
+
+    .presign-box {
+      margin-top: 16px;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+    .presign-box label { font-size: 10px; color: var(--muted); display: block; margin-bottom: 6px; letter-spacing: 0.08em; text-transform: uppercase; }
+    .presign-row { display: flex; gap: 8px; align-items: center; }
+    .presign-row input { width: 80px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 5px 8px; color: var(--text); font-family: inherit; font-size: 12px; }
+    #presign-url { margin-top: 10px; word-break: break-all; font-size: 11px; color: var(--accent2); }
+
+    /* API Explorer */
+    .api-section { margin-bottom: 20px; }
+    .api-section h3 { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+
+    .endpoint-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 8px;
+      overflow: hidden;
+    }
+    .endpoint-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .method-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      min-width: 42px;
+      text-align: center;
+    }
+    .method-badge.GET { background: rgba(59,130,246,0.15); color: var(--accent2); }
+    .method-badge.POST { background: rgba(34,197,94,0.15); color: var(--green); }
+    .method-badge.DELETE { background: rgba(239,68,68,0.15); color: var(--red); }
+
+    .endpoint-path { font-size: 12px; color: var(--text); flex: 1; }
+    .endpoint-desc { font-size: 11px; color: var(--muted); }
+
+    .endpoint-body { display: none; border-top: 1px solid var(--border); padding: 14px; }
+    .endpoint-body.open { display: block; }
+    .endpoint-body pre {
+      background: var(--code-bg);
+      border-radius: var(--radius);
+      padding: 12px;
+      font-size: 11px;
+      overflow-x: auto;
+      color: #a8b4c9;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+    .try-btn { margin-top: 10px; }
+
+    /* Raw response pane */
+    #raw-response {
+      background: var(--code-bg);
+      border-radius: var(--radius);
+      padding: 16px;
+      font-size: 11px;
+      color: #a8b4c9;
+      white-space: pre-wrap;
+      word-break: break-all;
+      min-height: 200px;
+    }
+    .raw-controls { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 16px;
+      font-size: 12px;
+      opacity: 0;
+      transition: opacity 0.2s;
+      pointer-events: none;
+      z-index: 999;
+    }
+    #toast.show { opacity: 1; }
+    #toast.ok { border-color: var(--green); color: var(--green); }
+    #toast.err { border-color: var(--red); color: var(--red); }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>⬡ S3 Explorer</h1>
+  <div id="health-badge">checking...</div>
+  <div class="bucket-info" id="bucket-info"></div>
+</header>
+
+<div class="layout">
+
+  <!-- ── Sidebar ── -->
+  <div class="sidebar">
+    <div class="panel-title">Upload Object</div>
+    <div class="upload-zone">
+      <div id="drop-area">
+        <input type="file" id="file-input" multiple />
+        <div id="drop-label">📂 Click to select or drag & drop</div>
+      </div>
+      <div class="folder-row">
+        <input type="text" id="folder-input" placeholder="folder/ (optional)" />
+      </div>
+      <button id="upload-btn" disabled>Upload to S3</button>
+      <div class="upload-status" id="upload-status"></div>
+    </div>
+
+    <div class="panel-title">Objects</div>
+    <div class="prefix-row">
+      <input type="text" id="prefix-input" placeholder="Filter by prefix..." />
+      <button class="secondary" id="refresh-btn">↻</button>
+    </div>
+
+    <div id="object-list">
+      <div style="text-align:center;padding:30px;color:var(--muted);">Loading...</div>
+    </div>
+
+    <div class="count-bar" id="count-bar"></div>
+  </div>
+
+  <!-- ── Main panel ── -->
+  <div class="main">
+    <div class="tabs">
+      <div class="tab active" data-tab="preview">Preview & Meta</div>
+      <div class="tab" data-tab="api">API Endpoints</div>
+      <div class="tab" data-tab="raw">Raw Response</div>
+    </div>
+    <div class="tab-content">
+
+      <!-- Preview Tab -->
+      <div class="tab-pane active" id="tab-preview">
+        <div id="preview-area">
+          <div class="preview-placeholder">
+            <span>☁️</span>
+            <div>Select an object from the list</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- API Tab -->
+      <div class="tab-pane" id="tab-api">
+        <div class="api-section">
+          <h3>Available Endpoints</h3>
+          <div class="endpoint-card">
+            <div class="endpoint-header" onclick="toggleCard(this)">
+              <span class="method-badge GET">GET</span>
+              <span class="endpoint-path">/api/health</span>
+              <span class="endpoint-desc">Verify bucket connectivity</span>
+            </div>
+            <div class="endpoint-body">
+              <pre id="ep-health-resp">Click "Try it" to run</pre>
+              <button class="try-btn blue" onclick="tryEndpoint('/api/health', 'ep-health-resp')">Try it</button>
+            </div>
+          </div>
+          <div class="endpoint-card">
+            <div class="endpoint-header" onclick="toggleCard(this)">
+              <span class="method-badge GET">GET</span>
+              <span class="endpoint-path">/api/objects?prefix=</span>
+              <span class="endpoint-desc">List bucket objects</span>
+            </div>
+            <div class="endpoint-body">
+              <pre id="ep-list-resp">Click "Try it" to run</pre>
+              <button class="try-btn blue" onclick="tryEndpoint('/api/objects', 'ep-list-resp')">Try it</button>
+            </div>
+          </div>
+          <div class="endpoint-card">
+            <div class="endpoint-header" onclick="toggleCard(this)">
+              <span class="method-badge GET">GET</span>
+              <span class="endpoint-path">/api/presign/:key?expires=300</span>
+              <span class="endpoint-desc">Generate pre-signed URL</span>
+            </div>
+            <div class="endpoint-body">
+              <pre id="ep-presign-resp">Select an object first, then click Try it</pre>
+              <button class="try-btn blue" onclick="tryPresignFromApi()">Try it (uses selected object)</button>
+            </div>
+          </div>
+          <div class="endpoint-card">
+            <div class="endpoint-header" onclick="toggleCard(this)">
+              <span class="method-badge POST">POST</span>
+              <span class="endpoint-path">/api/upload</span>
+              <span class="endpoint-desc">Upload file (multipart/form-data)</span>
+            </div>
+            <div class="endpoint-body">
+              <pre>{
+  // form-data fields:
+  "file": &lt;binary&gt;,
+  "folder": "optional-prefix/"
+}</pre>
+            </div>
+          </div>
+          <div class="endpoint-card">
+            <div class="endpoint-header" onclick="toggleCard(this)">
+              <span class="method-badge DELETE">DELETE</span>
+              <span class="endpoint-path">/api/objects/:key</span>
+              <span class="endpoint-desc">Delete an object</span>
+            </div>
+            <div class="endpoint-body">
+              <pre id="ep-delete-resp">Select an object first</pre>
+              <button class="try-btn danger" onclick="deleteSelectedFromApi()">Delete selected object</button>
+            </div>
+          </div>
+          <div class="endpoint-card">
+            <div class="endpoint-header" onclick="toggleCard(this)">
+              <span class="method-badge GET">GET</span>
+              <span class="endpoint-path">/api/raw/list</span>
+              <span class="endpoint-desc">Raw AWS SDK response (teaching)</span>
+            </div>
+            <div class="endpoint-body">
+              <pre id="ep-raw-resp">Click "Try it" — see $metadata, ContinuationToken, etc.</pre>
+              <button class="try-btn blue" onclick="tryEndpoint('/api/raw/list', 'ep-raw-resp')">Try it</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Raw Response Tab -->
+      <div class="tab-pane" id="tab-raw">
+        <div class="raw-controls">
+          <button class="blue" onclick="rawFetch('/api/health')">Health</button>
+          <button class="blue" onclick="rawFetch('/api/objects')">List Objects</button>
+          <button class="blue" onclick="rawFetch('/api/raw/list')">Raw SDK Response</button>
+          <button class="secondary" onclick="rawFetch('/api/objects?prefix=' + document.getElementById('prefix-input').value)">List with Prefix</button>
+        </div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:10px;letter-spacing:0.05em;">RESPONSE JSON</div>
+        <pre id="raw-response">Click a button above to fire an API call and see the raw JSON response here.</pre>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const API = 'http://localhost:3000';
+let selectedKey = null;
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function toast(msg, type = 'ok') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = `show ${type}`;
+  setTimeout(() => el.className = '', 2500);
+}
+
+function fmt(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / 1048576).toFixed(2) + ' MB';
+}
+
+function fileIcon(key) {
+  const ext = key.split('.').pop().toLowerCase();
+  const map = { jpg:'🖼️', jpeg:'🖼️', png:'🖼️', gif:'🖼️', webp:'🖼️', svg:'🖼️',
+                pdf:'📄', txt:'📝', json:'📋', csv:'📊', zip:'📦', gz:'📦',
+                mp4:'🎬', mp3:'🎵', js:'⚡', html:'🌐', css:'🎨', py:'🐍' };
+  return map[ext] || '📎';
+}
+
+function isImage(key) {
+  return /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(key);
+}
+
+// ── Health check ───────────────────────────────────────────────────────────
+async function checkHealth() {
+  try {
+    const r = await fetch(`${API}/api/health`);
+    const d = await r.json();
+    const badge = document.getElementById('health-badge');
+    if (d.status === 'ok') {
+      badge.textContent = '● Connected';
+      badge.className = 'ok';
+      document.getElementById('bucket-info').textContent = `${d.bucket} · ${d.region}`;
+    } else {
+      badge.textContent = '● Error: ' + (d.code || d.message);
+      badge.className = 'err';
+    }
+  } catch {
+    document.getElementById('health-badge').textContent = '● API unreachable';
+    document.getElementById('health-badge').className = 'err';
+  }
+}
+
+// ── List objects ───────────────────────────────────────────────────────────
+async function loadObjects() {
+  const prefix = document.getElementById('prefix-input').value;
+  const list = document.getElementById('object-list');
+  try {
+    const r = await fetch(`${API}/api/objects?prefix=${encodeURIComponent(prefix)}`);
+    const d = await r.json();
+    if (d.error) { list.innerHTML = `<div style="padding:16px;color:var(--red)">${d.error}</div>`; return; }
+
+    document.getElementById('count-bar').textContent =
+      `${d.count} object${d.count !== 1 ? 's' : ''}${d.isTruncated ? ' (truncated at 100)' : ''}`;
+
+    if (!d.objects.length) {
+      list.innerHTML = `<div style="text-align:center;padding:30px;color:var(--muted)">No objects found</div>`;
+      return;
+    }
+
+    list.innerHTML = d.objects.map(obj => `
+      <div class="obj-item${obj.key === selectedKey ? ' selected' : ''}" onclick="selectObject('${obj.key}', this)">
+        <span class="obj-icon">${fileIcon(obj.key)}</span>
+        <div class="obj-meta">
+          <div class="obj-key" title="${obj.key}">${obj.key}</div>
+          <div class="obj-sub">${fmt(obj.size)} · ${new Date(obj.lastModified).toLocaleString()}</div>
+        </div>
+        <div class="obj-actions">
+          <button class="blue" onclick="event.stopPropagation(); presignAndOpen('${obj.key}')">URL</button>
+          <button class="danger" onclick="event.stopPropagation(); deleteObject('${obj.key}')">✕</button>
+        </div>
+      </div>
+    `).join('');
+  } catch (e) {
+    list.innerHTML = `<div style="padding:16px;color:var(--red)">Failed to load: ${e.message}</div>`;
+  }
+}
+
+// ── Select object → Preview tab ────────────────────────────────────────────
+async function selectObject(key, el) {
+  selectedKey = key;
+  document.querySelectorAll('.obj-item').forEach(i => i.classList.remove('selected'));
+  el.classList.add('selected');
+
+  // Switch to preview tab
+  switchTab('preview');
+
+  const area = document.getElementById('preview-area');
+  area.innerHTML = `<div style="padding:20px;color:var(--muted)">Loading...</div>`;
+
+  try {
+    // Get presigned URL for the object
+    const r = await fetch(`${API}/api/presign/${encodeURIComponent(key)}?expires=300`);
+    const d = await r.json();
+
+    const ext = key.split('.').pop().toLowerCase();
+    let previewHtml = '';
+
+    if (isImage(key)) {
+      previewHtml = `<img src="${d.url}" class="preview-image" alt="${key}" onerror="this.style.display='none'" />`;
+    } else if (ext === 'pdf') {
+      previewHtml = `<iframe src="${d.url}" style="width:100%;height:400px;border:1px solid var(--border);border-radius:var(--radius)"></iframe>`;
+    } else if (['txt','json','js','css','html','csv','md','py','sh'].includes(ext)) {
+      try {
+        const cr = await fetch(d.url);
+        const text = await cr.text();
+        previewHtml = `<pre style="background:var(--code-bg);border-radius:var(--radius);padding:14px;font-size:11px;overflow:auto;max-height:400px;border:1px solid var(--border);color:#a8b4c9;white-space:pre-wrap">${text.substring(0, 5000)}</pre>`;
+      } catch { previewHtml = `<div style="color:var(--muted)">Preview unavailable (CORS). Open via pre-signed URL.</div>`; }
+    } else {
+      previewHtml = `<div class="preview-placeholder"><span>${fileIcon(key)}</span><div>No preview for .${ext} files</div></div>`;
+    }
+
+    area.innerHTML = `
+      ${previewHtml}
+      <table class="meta-table">
+        <tr><td>Key</td><td>${d.key}</td></tr>
+        <tr><td>Expires In</td><td>${d.expiresIn}s</td></tr>
+        <tr><td>Expires At</td><td>${new Date(d.expiresAt).toLocaleString()}</td></tr>
+      </table>
+      <div class="presign-box">
+        <label>Generate Pre-signed URL (private object, time-limited access)</label>
+        <div class="presign-row">
+          <span style="color:var(--muted);font-size:11px;">Expires in</span>
+          <input type="number" id="presign-expires" value="300" min="60" max="3600" />
+          <span style="color:var(--muted);font-size:11px;">seconds</span>
+          <button class="blue" onclick="presignSelected()">Generate</button>
+          <button class="secondary" onclick="navigator.clipboard.writeText(document.getElementById('presign-url').textContent);toast('Copied!')">Copy</button>
+        </div>
+        <div id="presign-url">${d.url}</div>
+      </div>
+    `;
+  } catch (e) {
+    area.innerHTML = `<div style="padding:20px;color:var(--red)">Error: ${e.message}</div>`;
+  }
+}
+
+async function presignSelected() {
+  if (!selectedKey) return;
+  const expires = document.getElementById('presign-expires').value || 300;
+  const r = await fetch(`${API}/api/presign/${encodeURIComponent(selectedKey)}?expires=${expires}`);
+  const d = await r.json();
+  document.getElementById('presign-url').textContent = d.url;
+  toast(`URL valid for ${expires}s`);
+}
+
+async function presignAndOpen(key) {
+  const r = await fetch(`${API}/api/presign/${encodeURIComponent(key)}?expires=300`);
+  const d = await r.json();
+  window.open(d.url, '_blank');
+}
+
+// ── Delete ─────────────────────────────────────────────────────────────────
+async function deleteObject(key) {
+  if (!confirm(`Delete "${key}"?`)) return;
+  try {
+    await fetch(`${API}/api/objects/${encodeURIComponent(key)}`, { method: 'DELETE' });
+    toast(`Deleted: ${key}`);
+    if (selectedKey === key) {
+      selectedKey = null;
+      document.getElementById('preview-area').innerHTML = `<div class="preview-placeholder"><span>☁️</span><div>Select an object</div></div>`;
+    }
+    loadObjects();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ── Upload ─────────────────────────────────────────────────────────────────
+const dropArea = document.getElementById('drop-area');
+const fileInput = document.getElementById('file-input');
+let filesToUpload = [];
+
+dropArea.addEventListener('click', () => fileInput.click());
+dropArea.addEventListener('dragover', e => { e.preventDefault(); dropArea.classList.add('hover'); });
+dropArea.addEventListener('dragleave', () => dropArea.classList.remove('hover'));
+dropArea.addEventListener('drop', e => {
+  e.preventDefault();
+  dropArea.classList.remove('hover');
+  filesToUpload = Array.from(e.dataTransfer.files);
+  updateDropLabel();
+});
+fileInput.addEventListener('change', () => {
+  filesToUpload = Array.from(fileInput.files);
+  updateDropLabel();
+});
+
+function updateDropLabel() {
+  const label = document.getElementById('drop-label');
+  const btn = document.getElementById('upload-btn');
+  if (filesToUpload.length) {
+    label.textContent = `${filesToUpload.length} file(s) selected`;
+    btn.disabled = false;
+  } else {
+    label.textContent = '📂 Click to select or drag & drop';
+    btn.disabled = true;
+  }
+}
+
+document.getElementById('upload-btn').addEventListener('click', async () => {
+  const status = document.getElementById('upload-status');
+  const folder = document.getElementById('folder-input').value;
+  const btn = document.getElementById('upload-btn');
+  btn.disabled = true;
+  status.textContent = '';
+  status.className = 'upload-status';
+
+  let ok = 0, fail = 0;
+  for (const file of filesToUpload) {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (folder) fd.append('folder', folder);
+    try {
+      const r = await fetch(`${API}/api/upload`, { method: 'POST', body: fd });
+      const d = await r.json();
+      if (d.error) { fail++; } else { ok++; }
+    } catch { fail++; }
+  }
+
+  status.textContent = `${ok} uploaded${fail ? `, ${fail} failed` : ''}`;
+  status.className = fail ? 'upload-status err' : 'upload-status';
+  filesToUpload = [];
+  fileInput.value = '';
+  updateDropLabel();
+  loadObjects();
+  toast(`${ok} file(s) uploaded to S3`);
+});
+
+// ── API Explorer helpers ───────────────────────────────────────────────────
+function toggleCard(header) {
+  const body = header.nextElementSibling;
+  body.classList.toggle('open');
+}
+
+async function tryEndpoint(path, preId) {
+  const pre = document.getElementById(preId);
+  pre.textContent = 'Loading...';
+  try {
+    const r = await fetch(`${API}${path}`);
+    const d = await r.json();
+    pre.textContent = JSON.stringify(d, null, 2);
+  } catch (e) { pre.textContent = 'Error: ' + e.message; }
+}
+
+async function tryPresignFromApi() {
+  if (!selectedKey) { document.getElementById('ep-presign-resp').textContent = 'Select an object first (sidebar)'; return; }
+  await tryEndpoint(`/api/presign/${encodeURIComponent(selectedKey)}`, 'ep-presign-resp');
+}
+
+async function deleteSelectedFromApi() {
+  if (!selectedKey) { document.getElementById('ep-delete-resp').textContent = 'Select an object first (sidebar)'; return; }
+  if (!confirm(`DELETE ${selectedKey}?`)) return;
+  try {
+    const r = await fetch(`${API}/api/objects/${encodeURIComponent(selectedKey)}`, { method: 'DELETE' });
+    const d = await r.json();
+    document.getElementById('ep-delete-resp').textContent = JSON.stringify(d, null, 2);
+    selectedKey = null;
+    loadObjects();
+    toast('Deleted');
+  } catch (e) { document.getElementById('ep-delete-resp').textContent = 'Error: ' + e.message; }
+}
+
+async function rawFetch(path) {
+  const pre = document.getElementById('raw-response');
+  pre.textContent = 'Fetching...';
+  try {
+    const r = await fetch(`${API}${path}`);
+    const d = await r.json();
+    pre.textContent = JSON.stringify(d, null, 2);
+  } catch (e) { pre.textContent = 'Error: ' + e.message; }
+}
+
+// ── Tabs ───────────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === `tab-${name}`));
+}
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+
+// ── Init ───────────────────────────────────────────────────────────────────
+document.getElementById('refresh-btn').addEventListener('click', loadObjects);
+document.getElementById('prefix-input').addEventListener('keydown', e => e.key === 'Enter' && loadObjects());
+
+checkHealth();
+loadObjects();
+setInterval(checkHealth, 30000);
+</script>
+</body>
+</html>
