@@ -9,8 +9,8 @@ A practical teaching tool showing how S3 operations work via a real REST API.
 ```
 AWS_ACCESS_KEY_ID=AKIAxxxxxxxxxxxxxxxxx
 AWS_SECRET_ACCESS_KEY=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-AWS_REGION=ap-southeast-2
-S3_BUCKET_NAME=your-bucket-name
+AWS_REGION=us-east-1
+S3_BUCKET_NAME=my-bucket-name
 PORT=3000
 ```
 
