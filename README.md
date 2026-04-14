@@ -36,12 +36,17 @@ PORT=3000
 
 ```bash
 docker compose up --build
-**Stop**
-bash
+```
+
+**4. Stop**
+```bash
 docker compose down
-**Stop and delete volumes**
-bash
-docker compose down -v``````
+```
+
+**5. Clean Up
+```bash
+docker system prune -af
+```
 
 | Service  | URL                   |
 |----------|-----------------------|
