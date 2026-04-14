@@ -43,7 +43,7 @@ docker compose up --build
 docker compose down
 ```
 
-**5. Clean Up
+**5. Clean Up**
 ```bash
 docker system prune -af
 ```
